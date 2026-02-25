@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin Dashboard — Smart Campus</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  .severity-critical { color: #7c3aed; font-weight:700; }
+  .severity-high     { color: #dc2626; font-weight:700; }
+  .severity-medium   { color: #d97706; font-weight:700; }
+  .severity-low      { color: #2563eb; }
+  .panel-tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:16px; }
+  .tab-btn { padding:8px 14px; font-size:.82rem; font-weight:600; cursor:pointer; border:none; background:none; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tab-btn.active { color:var(--primary); border-bottom-color:var(--primary); }
+.eta-chip { display:inline-block; font-size:.72rem; font-weight:600; padding:2px 8px; border-radius:10px; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; }
+.eta-chip.overdue  { background:#fef2f2; color:#dc2626; border-color:#fecaca; }
+.eta-chip.due-soon { background:#fffbeb; color:#b45309; border-color:#fde68a; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <h2>🏛️ SmartCampus</h2>
+    <p>Admin Control Panel</p>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-item active" onclick="showSection('overview')"><span class="icon">📊</span><span>Overview</span></div>
+    <div class="nav-item" onclick="showSection('rooms')"><span class="icon">🏫</span><span>Rooms</span></div>
+    <div class="nav-item" onclick="showSection('devices')"><span class="icon">⚡</span><span>Devices</span></div>
+    <div class="nav-item" onclick="showSection('alerts')"><span class="icon">🚨</span><span>Alerts</span></div>
+    <div class="nav-item" onclick="showSection('maintenance')"><span class="icon">🔧</span><span>Maintenance</span></div>
+    <div class="nav-item" onclick="showSection('complaints')"><span class="icon">📝</span><span>Complaints</span></div>
+    <div class="nav-item" onclick="showSection('analytics')"><span class="icon">📈</span><span>Analytics</span></div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-chip" id="userChip">
+      <strong>Loading…</strong><span>admin</span>
+    </div>
+    <button class="btn btn-signout btn-sm" style="margin-top:10px;width:100%;justify-content:center" onclick="logout()">⎋ Sign Out</button>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <h1 id="pageTitle">Overview</h1>
+    <div class="topbar-right">
+      <button class="btn btn-primary btn-sm" onclick="runRules()">⚡ Run Rule Engine</button>
+      <span id="lastUpdate" class="text-muted"></span>
+    </div>
+  </div>
+  <div class="content">
+
+    <!-- OVERVIEW -->
+    <section id="sec-overview">
+      <div class="stats-grid" id="statsGrid"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">🚨 Active Alerts</span></div>
+          <div id="alertsPreview"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">🌿 Sustainability Metrics</span></div>
+          <div id="sustainabilityBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROOMS -->
+    <section id="sec-rooms" style="display:none">
+      <div class="flex-row mb-4">
+        <span class="card-title">All Rooms — Live Status</span>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost btn-sm" onclick="loadRooms()">↻ Refresh</button>
+      </div>
+      <div class="rooms-grid" id="roomsGrid"></div>
+    </section>
+
+    <!-- DEVICES -->
+    <section id="sec-devices" style="display:none">
+
+      <!-- Kill Switch Banner -->
+      <div style="background:#1e293b;border-radius:10px;padding:18px 22px;margin-bottom:18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        <div style="flex:1">
+          <div style="color:#f1f5f9;font-size:.95rem;font-weight:700">&#9889; Campus-Wide Device Control</div>
+          <div style="color:#94a3b8;font-size:.78rem;margin-top:3px">Kill all active devices instantly &mdash; use during emergencies, end of day, or to eliminate wastage across the entire campus.</div>
+        </div>
+        <div style="display:flex;gap:10px;flex-shrink:0">
+          <button class="btn btn-sm" style="background:#dc2626;color:#fff;font-weight:700;padding:9px 18px;font-size:.85rem" onclick="killAllDevices()">
+            &#x1F534; Turn OFF All Devices
+          </button>
+          <button class="btn btn-sm" style="background:#16a34a;color:#fff;font-weight:700;padding:9px 18px;font-size:.85rem" onclick="turnOnAllDevices()">
+            &#x1F7E2; Turn ON All Devices
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Stats Bar -->
+      <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap" id="deviceStatsBar"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Device Control Panel</span>
+          <span class="text-muted">Toggle devices &mdash; changes update room health instantly</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Room</th><th>Device</th><th>Power (W)</th><th>Status</th><th>Schedule OFF</th><th>Control</th></tr></thead>
+            <tbody id="devicesTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALERTS -->
+    <section id="sec-alerts" style="display:none">
+      <div class="card">
+        <div class="card-header"><span class="card-title">🚨 All Alerts</span></div>
+        <div class="panel-tabs">
+          <button class="tab-btn active" onclick="filterAlerts(0,this)">Active</button>
+          <button class="tab-btn" onclick="filterAlerts(1,this)">Resolved</button>
+        </div>
+        <div id="alertsList"></div>
+      </div>
+    </section>
+
+    <!-- MAINTENANCE -->
+    <section id="sec-maintenance" style="display:none">
+      <div class="card">
+        <div class="card-header"><span class="card-title">🔧 Maintenance Tickets</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Room</th><th>Issue</th><th>Priority</th><th>Status</th><th>Reporter</th><th>Actions</th></tr></thead>
+            <tbody id="maintTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPLAINTS -->
+    <section id="sec-complaints" style="display:none">
+      <div class="card">
+        <div class="card-header"><span class="card-title">📝 Complaints</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Room</th><th>Description</th><th>By</th><th>Attachments</th><th>Reminders</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="complaintsTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ANALYTICS -->
+    <section id="sec-analytics" style="display:none">
+      <div class="stats-grid" id="analyticsStats"></div>
+      <div class="card mt-4">
+        <div class="card-header"><span class="card-title">📊 Most Energy-Intensive Rooms (Past 7 Days)</span></div>
+        <div id="wastefulRooms"></div>
+      </div>
+    </section>
+
+  </div>
+</div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastCtr"></div>
+
+<script>
+const API = '../../api/';
+const AUTH = '../../auth/';
+let currentSection = 'overview';
+
+// ---- Auth ----
+async function checkAuth() {
+  const res  = await fetch(AUTH+'me.php');
+  const data = await res.json();
+  if (!data.success || data.user.role !== 'admin') { location.href='../login.html'; return; }
+  document.getElementById('userChip').innerHTML = `<strong>${data.user.name}</strong><span>Administrator</span>`;
+}
+async function logout() {
+  await fetch(AUTH+'logout.php');
+  location.href = '../login.html';
+}
+
+// ---- Navigation ----
+function showSection(name) {
+  document.querySelectorAll('.sidebar-nav .nav-item').forEach((el,i) => el.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav .nav-item')[['overview','rooms','devices','alerts','maintenance','complaints','analytics'].indexOf(name)]?.classList.add('active');
+  document.querySelectorAll('section').forEach(s => s.style.display='none');
+  document.getElementById('sec-'+name).style.display='block';
+  const titles = {overview:'Overview',rooms:'Room Status Board',devices:'Device Control',alerts:'Alerts',maintenance:'Maintenance',complaints:'Complaints',analytics:'Analytics & Reports'};
+  document.getElementById('pageTitle').textContent = titles[name];
+  currentSection = name;
+  loaders[name]?.();
+}
+
+const loaders = {
+  overview: loadOverview,
+  rooms: loadRooms,
+  devices: loadDevices,
+  alerts: () => loadAlerts(0),
+  maintenance: loadMaintenance,
+  complaints: loadComplaints,
+  analytics: loadAnalytics,
+};
+
+// ---- Overview ----
+async function loadOverview() {
+  const [aRes, mRes, rRes, anRes] = await Promise.all([
+    fetch(API+'alerts.php').then(r=>r.json()),
+    fetch(API+'maintenance.php').then(r=>r.json()),
+    fetch(API+'rooms.php').then(r=>r.json()),
+    fetch(API+'analytics.php').then(r=>r.json()),
+  ]);
+  const alerts   = aRes.alerts   || [];
+  const rooms    = rRes.rooms    || [];
+  const tickets  = mRes.tickets  || [];
+  const an       = anRes;
+
+  const wastage  = rooms.filter(r=>r.health_status==='Wastage').length;
+  const open     = tickets.filter(t=>t.status!=='Resolved').length;
+
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-card blue"><div class="label">Total Rooms</div><div class="value">${rooms.length}</div><div class="sub">across campus</div></div>
+    <div class="stat-card red"><div class="label">Active Alerts</div><div class="value">${alerts.length}</div><div class="sub">need attention</div></div>
+    <div class="stat-card amber"><div class="label">Wastage Rooms</div><div class="value">${wastage}</div><div class="sub">idle + devices on</div></div>
+    <div class="stat-card green"><div class="label">Open Tickets</div><div class="value">${open}</div><div class="sub">maintenance pending</div></div>
+    <div class="stat-card blue"><div class="label">Energy (7d)</div><div class="value">${an.total_kwh}</div><div class="sub">kWh consumed</div></div>
+    <div class="stat-card purple"><div class="label">Efficiency</div><div class="value">${an.efficiency_score}%</div><div class="sub">room health score</div></div>
+  `;
+
+  // Alerts preview
+  const ap = document.getElementById('alertsPreview');
+  if (!alerts.length) { ap.innerHTML='<div class="empty"><div class="icon">✅</div><p>No active alerts</p></div>'; }
+  else ap.innerHTML = alerts.slice(0,4).map(a => alertHTML(a)).join('');
+
+  // Sustainability
+  document.getElementById('sustainabilityBox').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="stat-card green" style="padding:14px"><div class="label">Energy Saved</div><div class="value" style="font-size:1.4rem">${an.energy_saved_kwh} kWh</div></div>
+      <div class="stat-card green" style="padding:14px"><div class="label">CO₂ Avoided</div><div class="value" style="font-size:1.4rem">${an.co2_saved_kg} kg</div></div>
+      <div class="stat-card blue" style="padding:14px"><div class="label">Water Used</div><div class="value" style="font-size:1.4rem">${an.total_water_l} L</div></div>
+      <div class="stat-card purple" style="padding:14px"><div class="label">Eff. Score</div><div class="value" style="font-size:1.4rem">${an.efficiency_score}%</div></div>
+    </div>
+    <p class="text-muted" style="margin-top:10px;font-size:.74rem">Estimates based on 0.82 kg CO₂/kWh grid factor.</p>
+  `;
+
+  document.getElementById('lastUpdate').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+}
+
+// ---- Rooms ----
+async function loadRooms() {
+  const data  = await fetch(API+'rooms.php').then(r=>r.json());
+  const rooms = data.rooms || [];
+  const grid  = document.getElementById('roomsGrid');
+  grid.innerHTML = rooms.map(room => {
+    const cls     = room.health_status === 'Wastage' ? 'wastage' : room.health_status === 'Alert' ? 'alert' : 'normal';
+    const badge   = room.health_status === 'Wastage' ? 'badge-red' : room.health_status === 'Alert' ? 'badge-amber' : 'badge-green';
+    const occPct  = Math.min(100, Math.round((room.occupancy/room.capacity)*100));
+    const devRows = (room.devices||[]).map(d => `
+      <div class="device-row">
+        <span>${deviceIcon(d.type)} ${d.type.replace('_',' ')}</span>
+        <span class="badge ${d.status==='ON'?'badge-green':'badge-gray'}">${d.status}</span>
+      </div>`).join('');
+    return `
+      <div class="room-card ${cls}">
+        <div class="flex-row">
+          <h3>${room.name}</h3>
+          <span class="badge ${badge}">${room.health_status}</span>
+        </div>
+        <p class="meta">🏢 ${room.building} · Floor ${room.floor}</p>
+        <div class="occupancy-bar"><div class="occupancy-fill" style="width:${occPct}%"></div></div>
+        <p class="text-muted mb-4">👥 ${room.occupancy}/${room.capacity} occupants</p>
+        ${devRows}
+        <div style="margin-top:10px;display:flex;gap:6px">
+          <button class="btn btn-ghost btn-sm" onclick="editOccupancy(${room.id},'${room.name}',${room.occupancy},${room.capacity})">✏️ Set Occupancy</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function deviceIcon(type) {
+  const icons = { light:'💡', ac:'❄️', fan:'🌀', water_point:'💧' };
+  return icons[type] || '📟';
+}
+
+function editOccupancy(id, name, current, capacity) {
+  const val = prompt(`Set occupancy for ${name} (0–${capacity}):`, current);
+  if (val === null) return;
+  const n = parseInt(val);
+  if (isNaN(n) || n < 0 || n > capacity) { toast('Invalid value.', 'error'); return; }
+  fetch(API+'rooms.php', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, occupancy:n}) })
+    .then(r=>r.json()).then(d => { if(d.success) { toast(`Occupancy updated → ${d.health_status}`, 'success'); loadRooms(); } });
+}
+
+// ---- Devices ----
+async function loadDevices() {
+  const data  = await fetch(API+'devices.php').then(r=>r.json());
+  const devs  = data.devices || [];
+
+  // Stats bar
+  const onDevs   = devs.filter(d => d.status === 'ON');
+  const offDevs  = devs.filter(d => d.status === 'OFF');
+  const totalW   = onDevs.reduce((s, d) => s + parseInt(d.power_watts||0), 0);
+  document.getElementById('deviceStatsBar').innerHTML = `
+    <div class="stat-card green" style="padding:12px 18px;flex:1;min-width:140px">
+      <div class="label">Devices ON</div>
+      <div class="value" style="font-size:1.5rem">${onDevs.length}</div>
+      <div class="sub">of ${devs.length} total</div>
+    </div>
+    <div class="stat-card red" style="padding:12px 18px;flex:1;min-width:140px">
+      <div class="label">Devices OFF</div>
+      <div class="value" style="font-size:1.5rem">${offDevs.length}</div>
+      <div class="sub">of ${devs.length} total</div>
+    </div>
+    <div class="stat-card amber" style="padding:12px 18px;flex:1;min-width:140px">
+      <div class="label">Live Power Draw</div>
+      <div class="value" style="font-size:1.5rem">${(totalW/1000).toFixed(1)}</div>
+      <div class="sub">kW currently active</div>
+    </div>
+    <div class="stat-card blue" style="padding:12px 18px;flex:1;min-width:140px">
+      <div class="label">Potential Saving</div>
+      <div class="value" style="font-size:1.5rem">${(totalW/1000 * 0.3).toFixed(1)}</div>
+      <div class="sub">kW if all turned OFF</div>
+    </div>
+  `;
+
+  document.getElementById('devicesTable').innerHTML = devs.map(d => {
+    const schedLabel = d.scheduled_off
+      ? `<span class="badge badge-amber" title="Auto-OFF at ${fmtSched(d.scheduled_off)}">⏱ ${fmtSched(d.scheduled_off)}</span>
+         <button class="btn btn-ghost btn-sm" style="margin-left:4px;padding:2px 6px;font-size:.7rem" onclick="clearSchedule(${d.id})">✕</button>`
+      : `<button class="btn btn-ghost btn-sm" onclick="openScheduler(${d.id},'${(d.room_name||'').replace(/'/g,'')}')" style="font-size:.75rem">+ Set Timer</button>`;
+    return `
+    <tr id="dev-row-${d.id}">
+      <td><strong>${d.room_name || 'Room '+d.room_id}</strong></td>
+      <td>${deviceIcon(d.type)} ${d.type.replace('_',' ')}</td>
+      <td>${d.power_watts}W</td>
+      <td><span class="badge ${d.status==='ON'?'badge-green':'badge-gray'}" id="dev-badge-${d.id}">${d.status}</span></td>
+      <td id="dev-sched-${d.id}">${schedLabel}</td>
+      <td>
+        <label class="toggle" title="Toggle ${d.type}">
+          <input type="checkbox" id="dev-chk-${d.id}" ${d.status==='ON'?'checked':''} onchange="toggleDevice(${d.id},this.checked)">
+          <span class="toggle-slider"></span>
+        </label>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function killAllDevices() {
+  if (!confirm('Turn OFF ALL devices across the entire campus? This will affect every room immediately.')) return;
+
+  const btn = event.target;
+  btn.textContent = 'Turning off...';
+  btn.disabled = true;
+
+  const data = await fetch(API+'devices.php').then(r=>r.json());
+  const onDevs = (data.devices || []).filter(d => d.status === 'ON');
+
+  if (onDevs.length === 0) {
+    toast('All devices are already OFF.', 'info');
+    btn.textContent = String.fromCodePoint(0x1F534) + ' Turn OFF All Devices';
+    btn.disabled = false;
+    return;
+  }
+
+  let count = 0;
+  for (const d of onDevs) {
+    const res = await fetch(API+'devices.php', {
+      method: 'PATCH',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({device_id: d.id, status: 'OFF'})
+    });
+    const result = await res.json();
+    if (result.success) {
+      count++;
+      // Update UI live
+      const chk   = document.getElementById('dev-chk-'+d.id);
+      const badge = document.getElementById('dev-badge-'+d.id);
+      if (chk)   chk.checked = false;
+      if (badge) { badge.textContent = 'OFF'; badge.className = 'badge badge-gray'; }
+    }
+  }
+
+  toast(count + ' device(s) turned OFF across campus. All rooms set to Normal.', 'success');
+  btn.textContent = String.fromCodePoint(0x1F534) + ' Turn OFF All Devices';
+  btn.disabled = false;
+  loadDevices(); // refresh stats bar
+}
+
+async function turnOnAllDevices() {
+  if (!confirm('Turn ON ALL devices across campus?')) return;
+
+  const btn = event.target;
+  btn.textContent = 'Turning on...';
+  btn.disabled = true;
+
+  const data = await fetch(API+'devices.php').then(r=>r.json());
+  const offDevs = (data.devices || []).filter(d => d.status === 'OFF');
+
+  if (offDevs.length === 0) {
+    toast('All devices are already ON.', 'info');
+    btn.textContent = String.fromCodePoint(0x1F7E2) + ' Turn ON All Devices';
+    btn.disabled = false;
+    return;
+  }
+
+  let count = 0;
+  for (const d of offDevs) {
+    const res = await fetch(API+'devices.php', {
+      method: 'PATCH',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({device_id: d.id, status: 'ON'})
+    });
+    const result = await res.json();
+    if (result.success) {
+      count++;
+      const chk   = document.getElementById('dev-chk-'+d.id);
+      const badge = document.getElementById('dev-badge-'+d.id);
+      if (chk)   chk.checked = true;
+      if (badge) { badge.textContent = 'ON'; badge.className = 'badge badge-green'; }
+    }
+  }
+
+  toast(count + ' device(s) turned ON across campus.', 'success');
+  btn.textContent = String.fromCodePoint(0x1F7E2) + ' Turn ON All Devices';
+  btn.disabled = false;
+  loadDevices();
+}
+
+async function toggleDevice(deviceId, on) {
+  const status = on ? 'ON' : 'OFF';
+  const res    = await fetch(API+'devices.php', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({device_id:deviceId, status}) });
+  const data   = await res.json();
+  if (data.success) toast(`Device turned ${status}. Room health: ${data.room_health}`, data.room_health==='Wastage'?'error':'success');
+  else toast('Update failed.', 'error');
+}
+
+// ---- Alerts ----
+async function loadAlerts(resolved) {
+  const data = await fetch(API+'alerts.php?resolved='+resolved).then(r=>r.json());
+  const list = document.getElementById('alertsList');
+  const alerts = data.alerts || [];
+  if (!alerts.length) { list.innerHTML='<div class="empty"><div class="icon">✅</div><p>No alerts here</p></div>'; return; }
+  list.innerHTML = alerts.map(a => `
+    <div class="alert-item ${a.severity}">
+      <div class="alert-icon">${severityIcon(a.severity)}</div>
+      <div class="alert-body">
+        <p>${a.message}</p>
+        <small>${a.room_name || 'Campus-wide'} · ${a.severity.toUpperCase()} · ${fmtDate(a.created_at)}</small>
+      </div>
+      ${!resolved ? `<button class="btn btn-ghost btn-sm" onclick="resolveAlert(${a.id},this)">✓ Resolve</button>` : ''}
+    </div>`).join('');
+}
+
+function alertHTML(a) {
+  return `<div class="alert-item ${a.severity}">
+    <div class="alert-icon">${severityIcon(a.severity)}</div>
+    <div class="alert-body"><p>${a.message}</p><small>${a.severity.toUpperCase()} · ${fmtDate(a.created_at)}</small></div>
+  </div>`;
+}
+
+function severityIcon(s) { return {critical:'🔴',high:'🟠',medium:'🟡',low:'🔵'}[s]||'⚪'; }
+
+async function resolveAlert(id, btn) {
+  const res = await fetch(API+'alerts.php', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id}) });
+  const d   = await res.json();
+  if (d.success) { toast('Alert resolved.','success'); btn.closest('.alert-item').remove(); }
+}
+
+function filterAlerts(resolved, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  loadAlerts(resolved);
+}
+
+// ---- Maintenance ----
+async function loadMaintenance() {
+  const data    = await fetch(API+'maintenance.php').then(r=>r.json());
+  const tickets = data.tickets || [];
+  const pBadge  = { High:'badge-red', Medium:'badge-amber', Low:'badge-blue' };
+  const sBadge  = { 'Open':'badge-red','In Progress':'badge-amber','Resolved':'badge-green' };
+  document.getElementById('maintTable').innerHTML = tickets.map(t => `
+    <tr>
+      <td>#${t.id}</td>
+      <td>${t.room_name||'—'}</td>
+      <td style="max-width:220px">${t.issue}</td>
+      <td><span class="badge ${pBadge[t.priority]||'badge-gray'}">${t.priority}</span></td>
+      <td><span class="badge ${sBadge[t.status]||'badge-gray'}">${t.status}</span></td>
+      <td>${t.reporter_name||'System'}</td>
+      <td>
+        <select class="btn btn-ghost btn-sm" style="padding:4px 6px" onchange="updateTicket(${t.id},this.value)">
+          <option value="">Change Status</option>
+          ${['Open','In Progress','Resolved'].map(s=>`<option value="${s}" ${t.status===s?'selected':''}>${s}</option>`).join('')}
+        </select>
+      </td>
+    </tr>`).join('');
+}
+
+async function updateTicket(id, status) {
+  if (!status) return;
+  const res = await fetch(API+'maintenance.php', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, status}) });
+  const d   = await res.json();
+  if (d.success) { toast(`Ticket #${id} → ${status}`, 'success'); loadMaintenance(); }
+}
+
+// ---- Complaints ----
+/* ── ETA helpers ── */
+const ETA_DAYS = {
+  'Light not working' : { days:2, label:'2 days', icon:'💡' },
+  'AC issue'          : { days:7, label:'7 days', icon:'❄️' },
+  'Fan not working'   : { days:3, label:'3 days', icon:'🌀' },
+  'Water leakage'     : { days:1, label:'1 day',  icon:'💧' },
+  'Other'             : { days:5, label:'5 days', icon:'📌' },
+};
+function getEta(desc) {
+  for (const [k,v] of Object.entries(ETA_DAYS))
+    if (desc && desc.toLowerCase().includes(k.toLowerCase())) return v;
+  return ETA_DAYS['Other'];
+}
+function etaChip(desc, createdAt) {
+  const eta      = getEta(desc);
+  const dueDate  = new Date(new Date(createdAt).getTime() + eta.days*86400000);
+  const daysLeft = Math.ceil((dueDate - new Date()) / 86400000);
+  const dueFmt   = dueDate.toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+  if (daysLeft < 0) return `<span class="eta-chip overdue">⚠ Overdue ${Math.abs(daysLeft)}d</span>`;
+  if (daysLeft <= 1) return `<span class="eta-chip due-soon">⏳ Due tomorrow</span>`;
+  return `<span class="eta-chip">${eta.icon} by ${dueFmt}</span>`;
+}
+
+async function loadComplaints() {
+  const data = await fetch(API+'complaints.php').then(r=>r.json());
+  const cList = data.complaints || [];
+  const sBadge= { Pending:'badge-amber', Acknowledged:'badge-blue', Resolved:'badge-green' };
+  document.getElementById('complaintsTable').innerHTML = cList.map(c => {
+    const attachments = [
+      c.media_path    ? `<a href="../../api/${c.media_path}"    target="_blank" class="btn btn-ghost btn-sm" style="font-size:.72rem">&#128444; Media</a>` : '',
+      c.document_path ? `<a href="../../api/${c.document_path}" target="_blank" class="btn btn-ghost btn-sm" style="font-size:.72rem">&#128196; Doc</a>` : '',
+    ].filter(Boolean).join(' ') || '<span class="text-muted" style="font-size:.75rem">None</span>';
+    return `
+    <tr>
+      <td>#${c.id}</td>
+      <td>${c.room_name||'General'}</td>
+      <td style="max-width:200px;font-size:.83rem">${c.description}</td>
+      <td>${c.reporter_name||'—'}</td>
+      <td>${c.status!=='Resolved' ? etaChip(c.description, c.created_at) : '<span class="text-muted" style="font-size:.75rem">—</span>'}</td>
+      <td>${attachments}</td>
+      <td>${c.reminder_count > 0 ? `<span class="badge badge-amber">${c.reminder_count}x</span>` : '<span class="text-muted">—</span>'}</td>
+      <td><span class="badge ${sBadge[c.status]||'badge-gray'}">${c.status}</span></td>
+      <td>
+        ${c.status !== 'Resolved' ? `
+        <select class="btn btn-ghost btn-sm" style="padding:4px 6px" onchange="updateComplaint(${c.id},this.value)">
+          <option value="">Update</option>
+          <option value="Acknowledged">Acknowledge</option>
+          <option value="Resolved">Resolve &#x2713;</option>
+        </select>` : '<span class="text-muted" style="font-size:.75rem">Done</span>'}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function updateComplaint(id, status) {
+  if (!status) return;
+  await fetch(API+'complaints.php', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, status}) });
+  toast('Complaint updated.','success');
+  loadComplaints();
+}
+
+// ---- Analytics ----
+async function loadAnalytics() {
+  const an = await fetch(API+'analytics.php').then(r=>r.json());
+  document.getElementById('analyticsStats').innerHTML = `
+    <div class="stat-card blue"><div class="label">Total Energy (7d)</div><div class="value">${an.total_kwh}</div><div class="sub">kWh</div></div>
+    <div class="stat-card green"><div class="label">Energy Saved</div><div class="value">${an.energy_saved_kwh}</div><div class="sub">kWh (est.)</div></div>
+    <div class="stat-card green"><div class="label">CO₂ Avoided</div><div class="value">${an.co2_saved_kg}</div><div class="sub">kg CO₂</div></div>
+    <div class="stat-card blue"><div class="label">Water Used</div><div class="value">${an.total_water_l}</div><div class="sub">litres (7d)</div></div>
+    <div class="stat-card purple"><div class="label">Efficiency Score</div><div class="value">${an.efficiency_score}%</div><div class="sub">room health</div></div>
+    <div class="stat-card amber"><div class="label">Wastage Rooms</div><div class="value">${an.wastage_rooms}</div><div class="sub">of ${an.total_rooms}</div></div>
+  `;
+  const rooms = an.wasteful_rooms || [];
+  const max   = rooms[0]?.kwh || 1;
+  document.getElementById('wastefulRooms').innerHTML = rooms.map(r => `
+    <div style="margin-bottom:12px">
+      <div class="flex-row mb-4" style="margin-bottom:4px">
+        <span style="font-size:.84rem;font-weight:600">${r.name}</span>
+        <span class="spacer"></span>
+        <span class="text-muted">${parseFloat(r.kwh).toFixed(2)} kWh</span>
+      </div>
+      <div style="height:6px;background:var(--border);border-radius:3px">
+        <div style="height:100%;width:${Math.round((r.kwh/max)*100)}%;background:var(--primary);border-radius:3px"></div>
+      </div>
+    </div>`).join('');
+}
+
+// ---- Rule Engine ----
+async function runRules() {
+  const data = await fetch(API+'rules.php').then(r=>r.json());
+  if (data.success) {
+    const n = data.generated.length;
+    toast(`Rule engine run: ${data.evaluated} rooms evaluated, ${n} new alert${n!==1?'s':''} generated.`, n>0?'error':'success');
+    if (currentSection === 'overview') loadOverview();
+    if (currentSection === 'alerts')   loadAlerts(0);
+  }
+}
+
+// ---- Helpers ----
+function fmtDate(d) { return new Date(d).toLocaleString(); }
+
+function toast(msg, type='info') {
+  const ctr = document.getElementById('toastCtr');
+  const el  = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  ctr.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+
+// ---- Scheduler helpers ----
+function fmtSched(dt) {
+  if (!dt) return '';
+  const d = new Date(dt);
+  return d.toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:true });
+}
+
+function openScheduler(deviceId, roomName) {
+  const modal = document.getElementById('schedModal');
+  document.getElementById('schedDeviceId').value  = deviceId;
+  document.getElementById('schedRoomName').textContent = roomName || 'Device #'+deviceId;
+  // Default: 1 hour from now
+  const def = new Date(Date.now() + 3600000);
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('schedTime').value = `${def.getFullYear()}-${pad(def.getMonth()+1)}-${pad(def.getDate())}T${pad(def.getHours())}:${pad(def.getMinutes())}`;
+  modal.style.display = 'flex';
+}
+
+function closeScheduler() {
+  document.getElementById('schedModal').style.display = 'none';
+}
+
+async function saveSchedule() {
+  const deviceId  = parseInt(document.getElementById('schedDeviceId').value);
+  const schedTime = document.getElementById('schedTime').value;
+  if (!schedTime) { toast('Please pick a time.', 'error'); return; }
+  if (new Date(schedTime) <= new Date()) { toast('Scheduled time must be in the future.', 'error'); return; }
+
+  const res  = await fetch(API+'devices.php', {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ device_id: deviceId, status: 'ON', scheduled_off: schedTime })
+  });
+  const data = await res.json();
+  if (data.success) {
+    toast('Schedule set — device will auto-OFF at ' + fmtSched(data.scheduled_off), 'success');
+    closeScheduler();
+    loadDevices();
+  } else toast(data.error || 'Failed to set schedule.', 'error');
+}
+
+async function clearSchedule(deviceId) {
+  const res  = await fetch(API+'devices.php', {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ device_id: deviceId, status: 'ON', scheduled_off: null })
+  });
+  const data = await res.json();
+  if (data.success) { toast('Schedule cleared.', 'info'); loadDevices(); }
+}
+
+// close modal on backdrop click
+document.addEventListener('click', e => {
+  const modal = document.getElementById('schedModal');
+  if (e.target === modal) closeScheduler();
+});
+
+// ---- Schedule Poller ----
+// Checks every 30 seconds if any scheduled auto-OFF is due
+async function checkSchedules() {
+  try {
+    const res  = await fetch(API+'devices.php?action=check_schedules', { method:'POST' });
+    const data = await res.json();
+    if (data.success && data.count > 0) {
+      toast(data.count + ' device(s) auto-turned OFF by schedule.', 'info');
+      // Refresh current section if on devices or overview
+      if (currentSection === 'devices')  loadDevices();
+      if (currentSection === 'overview') loadOverview();
+      if (currentSection === 'rooms')    loadRooms();
+    }
+  } catch(e) { /* silent fail — background task */ }
+}
+
+// ---- Init ----
+checkAuth().then(() => {
+  loadOverview();
+  setInterval(checkSchedules, 30000); // poll every 30s
+});
+</script>
+
+<!-- Schedule Modal -->
+<div id="schedModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:12px;padding:28px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <div>
+        <div style="font-size:1rem;font-weight:800;color:#1e293b">⏱ Schedule Auto-OFF</div>
+        <div style="font-size:.78rem;color:#64748b;margin-top:2px" id="schedRoomName"></div>
+      </div>
+      <button onclick="closeScheduler()" style="border:none;background:none;font-size:1.2rem;cursor:pointer;color:#64748b">✕</button>
+    </div>
+    <input type="hidden" id="schedDeviceId">
+    <div class="form-group">
+      <label>Auto-OFF Date & Time</label>
+      <input type="datetime-local" id="schedTime" style="font-size:.9rem">
+    </div>
+    <div style="background:#eff6ff;border-radius:8px;padding:10px 12px;margin-bottom:16px;font-size:.8rem;color:#1d4ed8">
+      💡 Device will turn OFF automatically at the selected time. You can cancel the schedule anytime.
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="closeScheduler()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSchedule()">⏱ Set Schedule</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Campus — Login</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="login-page">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="icon">🏛️</div>
+      <h1>Smart Campus</h1>
+      <p>Intelligent Campus Management System</p>
+    </div>
+    <div class="login-error" id="errorBox"></div>
+    <div class="form-group">
+      <label>Email Address</label>
+      <input type="email" id="email" placeholder="you@campus.edu" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn btn-primary" style="width:100%;justify-content:center;padding:10px" id="loginBtn" onclick="doLogin()">
+      Sign In
+    </button>
+    <div class="demo-creds">
+      <h4>🎓 Demo Credentials (all pass: <code>password</code>)</h4>
+      <p style="margin-top:4px">
+        <strong>Admin:</strong> <code>admin@campus.edu</code><br>
+        <strong>Faculty:</strong> <code>faculty@campus.edu</code><br>
+        <strong>Student:</strong> <code>student@campus.edu</code>
+      </p>
+      <p style="margin-top:6px;font-size:.72rem;color:#64748b">Click a role to auto-fill:</p>
+      <div style="display:flex;gap:6px;margin-top:4px">
+        <button class="btn btn-ghost btn-sm" onclick="fill('admin@campus.edu')">Admin</button>
+        <button class="btn btn-ghost btn-sm" onclick="fill('faculty@campus.edu')">Faculty</button>
+        <button class="btn btn-ghost btn-sm" onclick="fill('student@campus.edu')">Student</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+function fill(email) {
+  document.getElementById('email').value = email;
+  document.getElementById('password').value = 'password';
+}
+async function doLogin() {
+  const btn   = document.getElementById('loginBtn');
+  const errEl = document.getElementById('errorBox');
+  const email = document.getElementById('email').value.trim();
+  const pass  = document.getElementById('password').value;
+  errEl.style.display = 'none';
+  if (!email || !pass) { showErr('Please enter email and password.'); return; }
+  btn.textContent = 'Signing in…';
+  btn.disabled    = true;
+  try {
+    const res  = await fetch('../auth/login.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email, password: pass}) });
+    const data = await res.json();
+    if (data.success) {
+      const role = data.user.role;
+      const map  = { admin: 'admin/dashboard.html', faculty: 'faculty/dashboard.html', student: 'student/dashboard.html' };
+      window.location.href = map[role] || 'login.html';
+    } else {
+      showErr(data.error || 'Login failed.');
+    }
+  } catch(e) { showErr('Server error. Make sure XAMPP is running.'); }
+  btn.textContent = 'Sign In'; btn.disabled = false;
+}
+function showErr(msg) { const e = document.getElementById('errorBox'); e.textContent = msg; e.style.display='block'; }
+document.getElementById('password').addEventListener('keyup', e => { if(e.key==='Enter') doLogin(); });
+</script>
+</body>
+</html>

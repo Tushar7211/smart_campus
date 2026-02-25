@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Faculty Dashboard — Smart Campus</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+.notif-bell{position:relative;cursor:pointer;font-size:1.25rem;padding:5px 9px;border-radius:8px;user-select:none}
+.notif-bell:hover{background:var(--bg)}
+.notif-badge{position:absolute;top:-3px;right:-3px;background:#dc2626;color:#fff;font-size:.6rem;font-weight:800;border-radius:10px;padding:1px 5px;min-width:16px;text-align:center;display:none}
+.notif-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:199}
+.notif-overlay.open{display:block}
+.notif-panel{position:fixed;top:0;right:0;width:360px;max-width:100vw;height:100vh;background:#fff;box-shadow:-6px 0 28px rgba(0,0,0,.18);z-index:200;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .24s ease}
+.notif-panel.open{transform:none}
+.notif-head{padding:16px 18px;background:#1e293b;color:#fff;display:flex;justify-content:space-between;align-items:center}
+.notif-head h3{font-size:.92rem;font-weight:700;margin:0}
+.notif-body{flex:1;overflow-y:auto;padding:12px}
+.notif-foot{padding:10px 12px;border-top:1px solid var(--border)}
+.notif-item{padding:11px 13px;border-radius:8px;margin-bottom:8px;border-left:3px solid #cbd5e1;background:#f8fafc}
+.notif-item.resolved{border-left-color:#16a34a;background:#f0fdf4}
+.notif-item.reminder{border-left-color:#d97706;background:#fffbeb}
+.notif-item.unread{outline:2px solid #93c5fd}
+.notif-item p{font-size:.83rem;color:#1e293b;font-weight:500;margin:0 0 3px}
+.notif-item small{font-size:.7rem;color:#64748b}
+.notif-empty{text-align:center;padding:44px 20px;color:#94a3b8;font-size:.85rem}
+.upload-zone{border:2px dashed #cbd5e1;border-radius:8px;padding:14px 12px;text-align:center;cursor:pointer;background:#fafafa;transition:border-color .15s,background .15s}
+.upload-zone:hover{border-color:#3b82f6;background:#eff6ff}
+.upload-zone.done{border-color:#16a34a;background:#f0fdf4}
+.upload-zone input[type=file]{display:none}
+.uz-icon{font-size:1.5rem;line-height:1}
+.uz-label{font-size:.79rem;font-weight:600;color:#1e293b;margin-top:3px}
+.uz-hint{font-size:.7rem;color:#94a3b8}
+.uz-chosen{font-size:.77rem;color:#16a34a;font-weight:600;margin-top:6px;display:none}
+.btn-remind{background:#f59e0b;color:#fff;border:none}
+.btn-remind:hover{background:#d97706}
+.btn-remind:disabled{opacity:.55;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+  <div class="sidebar-logo"><h2>🏛️ SmartCampus</h2><p>Faculty Portal</p></div>
+  <nav class="sidebar-nav">
+    <div class="nav-item active" onclick="showSection('rooms')"><span class="icon">🏫</span><span>My Rooms</span></div>
+    <div class="nav-item" onclick="showSection('report')"><span class="icon">📝</span><span>Report Issue</span></div>
+    <div class="nav-item" onclick="showSection('complaints')"><span class="icon">📋</span><span>All Complaints</span></div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-chip" id="userChip"><strong>Loading…</strong><span>faculty</span></div>
+    <button class="btn btn-signout btn-sm" style="margin-top:10px;width:100%;justify-content:center" onclick="logout()">⎋ Sign Out</button>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <h1 id="pageTitle">My Assigned Rooms</h1>
+    <div class="topbar-right">
+      <div class="notif-bell" onclick="openNotif()" title="Notifications">
+        🔔<span class="notif-badge" id="notifBadge"></span>
+      </div>
+    </div>
+  </div>
+  <div class="content">
+
+    <!-- ROOMS -->
+    <section id="sec-rooms"><div class="rooms-grid" id="roomsGrid"></div></section>
+
+    <!-- REPORT -->
+    <section id="sec-report" style="display:none">
+      <div class="card" style="max-width:560px">
+        <div class="card-header"><span class="card-title">🛠️ Report an Issue</span></div>
+
+        <div class="form-group">
+          <label>Room</label>
+          <select id="repRoom"><option value="">Select room…</option></select>
+        </div>
+        <div class="form-group">
+          <label>Issue Type</label>
+          <select id="repType" onchange="showEtaHint(this.value,'formEta')">
+            <option value="Light not working">&#x1F4A1; Light not working</option>
+            <option value="AC issue">&#x2744;&#xFE0F; AC issue</option>
+            <option value="Fan not working">&#x1F300; Fan not working</option>
+            <option value="Water leakage">&#x1F4A7; Water leakage</option>
+            <option value="Other">&#x1F4CC; Other</option>
+          </select>
+          <div id="formEta" style="margin-top:7px"></div>
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea id="repDesc" rows="3" placeholder="Describe the issue in detail…"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="repPri">
+            <option value="Low">Low</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="High">High</option>
+          </select>
+        </div>
+
+        <!-- Upload 1: image / video -->
+        <div class="form-group">
+          <label>📷 Photo or Video <span style="font-weight:400;color:#94a3b8">— optional, max 10 MB</span></label>
+          <div class="upload-zone" id="mediaZone" onclick="document.getElementById('mediaFile').click()">
+            <input type="file" id="mediaFile" accept="image/*,video/mp4,video/webm,video/quicktime" onchange="fileChosen(this,'mediaZone','mediaChosen')">
+            <div class="uz-icon">🖼️</div>
+            <div class="uz-label">Click to attach image or video</div>
+            <div class="uz-hint">JPG · PNG · GIF · WebP · MP4 · MOV — max 10 MB</div>
+            <div class="uz-chosen" id="mediaChosen"></div>
+          </div>
+        </div>
+
+        <!-- Upload 2: PDF / Excel -->
+        <div class="form-group">
+          <label>📄 Application / Document <span style="font-weight:400;color:#94a3b8">— optional, max 5 MB</span></label>
+          <div class="upload-zone" id="docZone" onclick="document.getElementById('docFile').click()">
+            <input type="file" id="docFile" accept=".pdf,.xls,.xlsx,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="fileChosen(this,'docZone','docChosen')">
+            <div class="uz-icon">📑</div>
+            <div class="uz-label">Click to attach PDF or Excel</div>
+            <div class="uz-hint">PDF · XLS · XLSX — max 5 MB</div>
+            <div class="uz-chosen" id="docChosen"></div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="submitBtn" onclick="submitReport()">Submit Report</button>
+      </div>
+    </section>
+
+    <!-- ALL COMPLAINTS -->
+    <section id="sec-complaints" style="display:none">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📋 Campus Complaints</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadComplaints()">↻ Refresh</button>
+        </div>
+        <div id="compList"></div>
+      </div>
+    </section>
+  </div>
+</div>
+</div>
+
+<!-- Notification panel -->
+<div class="notif-overlay" id="notifOverlay" onclick="closeNotif()"></div>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-head">
+    <h3>🔔 Notifications</h3>
+    <button onclick="closeNotif()" style="border:none;background:none;color:#fff;font-size:1.1rem;cursor:pointer">✕</button>
+  </div>
+  <div class="notif-body" id="notifBody"><div class="notif-empty">Loading…</div></div>
+  <div class="notif-foot">
+    <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center" onclick="markAllRead()">Mark all as read</button>
+  </div>
+</div>
+
+<div class="toast-container" id="toastCtr"></div>
+<script>
+const API='../../api/', AUTH='../../auth/';
+let allRooms=[], myUserId=null;
+
+async function checkAuth(){
+  const d=await fetch(AUTH+'me.php').then(r=>r.json());
+  if(!d.success||d.user.role!=='faculty'){location.href='../login.html';return;}
+  document.getElementById('userChip').innerHTML=`<strong>${d.user.name}</strong><span>Faculty</span>`;
+  myUserId=d.user.id;
+}
+async function logout(){await fetch(AUTH+'logout.php');location.href='../login.html';}
+
+function showSection(name){
+  document.querySelectorAll('.sidebar-nav .nav-item').forEach(e=>e.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav .nav-item')[['rooms','report','complaints'].indexOf(name)]?.classList.add('active');
+  document.querySelectorAll('section').forEach(s=>s.style.display='none');
+  document.getElementById('sec-'+name).style.display='block';
+  document.getElementById('pageTitle').textContent={rooms:'My Assigned Rooms',report:'Report an Issue',complaints:'All Complaints'}[name];
+  if(name==='rooms')      loadRooms();
+  if(name==='report')     loadRoomSelect();
+  if(name==='complaints') loadComplaints();
+}
+
+async function loadRooms(){
+  const data=await fetch(API+'rooms.php').then(r=>r.json());
+  allRooms=data.rooms||[];
+  const grid=document.getElementById('roomsGrid');
+  const icons={light:'💡',ac:'❄️',fan:'🌀',water_point:'💧'};
+  if(!allRooms.length){grid.innerHTML='<div class="empty"><div class="icon">🏫</div><p>No rooms assigned.</p></div>';return;}
+  grid.innerHTML=allRooms.map(room=>{
+    const cls=room.health_status==='Wastage'?'wastage':room.health_status==='Alert'?'alert':'normal';
+    const b=room.health_status==='Wastage'?'badge-red':room.health_status==='Alert'?'badge-amber':'badge-green';
+    const pct=Math.min(100,Math.round((room.occupancy/room.capacity)*100));
+    const devRows=(room.devices||[]).map(d=>`<div class="device-row"><span>${icons[d.type]||'📟'} ${d.type.replace('_',' ')}</span><span class="badge ${d.status==='ON'?'badge-green':'badge-gray'}">${d.status}</span></div>`).join('');
+    return `<div class="room-card ${cls}">
+      <div class="flex-row"><h3>${room.name}</h3><span class="badge ${b}">${room.health_status}</span></div>
+      <p class="meta">🏢 ${room.building} · Capacity ${room.capacity}</p>
+      <div class="occupancy-bar"><div class="occupancy-fill" style="width:${pct}%"></div></div>
+      <p class="text-muted mb-4">👥 ${room.occupancy}/${room.capacity}</p>${devRows}
+    </div>`;
+  }).join('');
+}
+
+function loadRoomSelect(){
+  document.getElementById('repRoom').innerHTML='<option value="">Select room…</option>'+allRooms.map(r=>`<option value="${r.id}">${r.name}</option>`).join('');
+}
+
+function fileChosen(input,zoneId,chosenId){
+  if(input.files&&input.files[0]){
+    const f=input.files[0];
+    const lbl=document.getElementById(chosenId);
+    lbl.textContent='✓ '+f.name+' ('+(f.size/1024/1024).toFixed(2)+' MB)';
+    lbl.style.display='block';
+    document.getElementById(zoneId).classList.add('done');
+  }
+}
+
+async function submitReport(){
+  const room_id=parseInt(document.getElementById('repRoom').value)||null;
+  const desc=document.getElementById('repDesc').value.trim();
+  const priority=document.getElementById('repPri').value;
+  const media=document.getElementById('mediaFile').files[0];
+  const doc=document.getElementById('docFile').files[0];
+  if(!desc){toast('Please describe the issue.','error');return;}
+
+  const btn=document.getElementById('submitBtn');
+  btn.textContent='Submitting…';btn.disabled=true;
+
+  const fd=new FormData();
+  fd.append('description',desc);
+  if(room_id) fd.append('room_id',room_id);
+  if(media)   fd.append('media',media);
+  if(doc)     fd.append('document',doc);
+
+  const res=await fetch(API+'complaints.php',{method:'POST',body:fd});
+  const data=await res.json();
+
+  if(data.success){
+    toast('Issue reported! Ref #'+data.complaint_id,'success');
+    document.getElementById('repDesc').value='';
+    ['mediaFile','docFile'].forEach(id=>{document.getElementById(id).value='';});
+    ['mediaChosen','docChosen'].forEach(id=>{const el=document.getElementById(id);el.style.display='none';el.textContent='';});
+    ['mediaZone','docZone'].forEach(id=>document.getElementById(id).classList.remove('done'));
+    await fetch(API+'maintenance.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room_id,issue:desc,priority})});
+  } else toast(data.error||'Failed.','error');
+
+  btn.textContent='Submit Report';btn.disabled=false;
+}
+
+async function loadComplaints(){
+  const data=await fetch(API+'complaints.php').then(r=>r.json());
+  const list=data.complaints||[];
+  const box=document.getElementById('compList');
+  const badge={Pending:'badge-amber',Acknowledged:'badge-blue',Resolved:'badge-green'};
+  if(!list.length){box.innerHTML='<div class="empty"><div class="icon">📋</div><p>No complaints yet.</p></div>';return;}
+  box.innerHTML=list.map(c=>{
+    const attachments=[
+      c.media_path    ?`<a href="../../api/${c.media_path}"    target="_blank" class="btn btn-ghost btn-sm">🖼️ Media</a>`:''  ,
+      c.document_path ?`<a href="../../api/${c.document_path}" target="_blank" class="btn btn-ghost btn-sm">📄 Doc</a>`:''  ,
+    ].filter(Boolean).join('');
+
+    const isOwn=String(c.reported_by)===String(myUserId);
+    const actions=c.status!=='Resolved'
+      ?`<button class="btn btn-success btn-sm" onclick="resolveComplaint(${c.id})">✓ Resolve</button>
+        ${isOwn?`<button class="btn btn-remind btn-sm" onclick="sendReminder(${c.id},this)">🔔 Remind</button>`:''}`
+      :`<span class="badge badge-green">✓ Done</span>`;
+
+    return `
+    <div style="border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:10px;background:#fff">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <strong style="font-size:.84rem">#${c.id}</strong>
+        <span class="badge ${badge[c.status]||'badge-gray'}">${c.status}</span>
+        <span class="text-muted" style="font-size:.78rem">${c.room_name||'General'}</span>
+        <span class="text-muted" style="font-size:.75rem">· ${c.reporter_name||'—'}</span>
+        <span class="text-muted" style="font-size:.72rem;margin-left:auto">${new Date(c.created_at).toLocaleString()}</span>
+      </div>
+      <p style="font-size:.84rem;margin:0 0 6px">${c.description}</p>
+      ${c.status!=='Resolved' ? etaBadge(c.description,c.created_at) : ''}
+      <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        ${attachments}
+        ${actions}
+        ${c.reminder_count>0?`<span class="text-muted" style="font-size:.71rem">${c.reminder_count} reminder(s)</span>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function resolveComplaint(id){
+  await fetch(API+'complaints.php',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,status:'Resolved'})});
+  toast('Resolved. Reporter notified.','success');
+  loadComplaints();
+}
+
+async function sendReminder(cid,btn){
+  btn.disabled=true;btn.textContent='Sending…';
+  const fd=new FormData();fd.append('complaint_id',cid);
+  const res=await fetch(API+'complaints.php?action=remind',{method:'POST',body:fd});
+  const data=await res.json();
+  if(data.success){toast('Reminder sent! 🔔','success');loadComplaints();}
+  else{toast(data.error||'Could not send.','error');btn.disabled=false;btn.textContent='🔔 Remind';}
+}
+
+async function pollNotif(){
+  try{
+    const d=await fetch(API+'complaints.php?notif_count=1').then(r=>r.json());
+    const badge=document.getElementById('notifBadge');
+    if(d.count>0){badge.textContent=d.count;badge.style.display='block';}
+    else badge.style.display='none';
+  }catch(e){}
+}
+
+async function openNotif(){
+  document.getElementById('notifPanel').classList.add('open');
+  document.getElementById('notifOverlay').classList.add('open');
+  const d=await fetch(API+'complaints.php?notifications=1').then(r=>r.json());
+  const list=d.notifications||[];
+  const body=document.getElementById('notifBody');
+  if(!list.length){body.innerHTML='<div class="notif-empty">🎉 No notifications yet.</div>';return;}
+  body.innerHTML=list.map(n=>`
+    <div class="notif-item ${n.type} ${n.is_read=='0'?'unread':''}">
+      <p>${n.message}</p>
+      <small>${new Date(n.created_at).toLocaleString()}</small>
+    </div>`).join('');
+}
+
+function closeNotif(){
+  document.getElementById('notifPanel').classList.remove('open');
+  document.getElementById('notifOverlay').classList.remove('open');
+}
+
+async function markAllRead(){
+  await fetch(API+'complaints.php?mark_read=1');
+  document.getElementById('notifBadge').style.display='none';
+  document.querySelectorAll('.notif-item.unread').forEach(el=>el.classList.remove('unread'));
+  toast('All read.','info');
+}
+
+function toast(msg,type='info'){
+  const el=document.createElement('div');
+  el.className=`toast ${type}`;el.textContent=msg;
+  document.getElementById('toastCtr').appendChild(el);
+  setTimeout(()=>el.remove(),3500);
+}
+
+/* ETA resolution times */
+const ETA_DAYS={
+  'Light not working':{days:2,label:'~2 days',icon:'&#x1F4A1;'},
+  'AC issue'         :{days:7,label:'~7 days',icon:'&#x2744;&#xFE0F;'},
+  'Fan not working'  :{days:3,label:'~3 days',icon:'&#x1F300;'},
+  'Water leakage'    :{days:1,label:'~1 day', icon:'&#x1F4A7;'},
+  'Other'            :{days:5,label:'~5 days',icon:'&#x1F4CC;'},
+};
+function getEta(desc){
+  for(const[k,v] of Object.entries(ETA_DAYS))
+    if(desc&&desc.toLowerCase().includes(k.toLowerCase())) return v;
+  return ETA_DAYS['Other'];
+}
+function showEtaHint(type,cid){
+  const eta=ETA_DAYS[type]||ETA_DAYS['Other'];
+  const el=document.getElementById(cid);if(!el)return;
+  el.innerHTML=`<div class="eta-box">${eta.icon} Estimated resolution: <strong>${eta.label}</strong></div><div class="eta-hint">Based on average campus maintenance turnaround.</div>`;
+}
+function etaBadge(desc,createdAt){
+  const eta=getEta(desc);
+  const due=new Date(new Date(createdAt).getTime()+eta.days*86400000);
+  const left=Math.ceil((due-new Date())/86400000);
+  const fmt=due.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  if(left<0) return `<div class="eta-box overdue" style="margin-bottom:4px">&#x26A0;&#xFE0F; Overdue by ${Math.abs(left)} day(s) — Expected ${fmt}</div>`;
+  if(left<=1) return `<div class="eta-box due-soon" style="margin-bottom:4px">&#x23F3; Due tomorrow — Expected ${fmt}</div>`;
+  return `<div class="eta-box" style="margin-bottom:4px">&#x1F550; Est. by <strong>${fmt}</strong> (${eta.label})</div>`;
+}
+checkAuth().then(()=>{loadRooms();pollNotif();setInterval(pollNotif,30000);});
+</script>
+</body>
+</html>
